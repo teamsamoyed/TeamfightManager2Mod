@@ -216,8 +216,6 @@ Use this sparingly. A mod that merely *prefers* newer features should stay on th
 
 ## The Classic Path Is Going Away
 
-The [0.8.0 CI archive](https://github.com/teamsamoyed/TeamfightManager2/releases/download/release-ae09fd8b6270fca5846f445ad438f7d70e2a56b2/mod-sdk-ae09fd8b6270fca5846f445ad438f7d70e2a56b2.zip) contains the classic Windows SDK. GitHub requires access to the game source repository to download it.
-
 The classic [`mod-api` path](native-rust-mods.md) is **deprecated**. Its SDK is supported **through game version 0.5 only — from 0.6 the classic SDK is no longer shipped or updated**. Classic DLLs are tied to one exact game build and must be rebuilt after every update even today.
 
 **Strongly prefer the stable path for everything.** It now covers champions, items, effects, full UI control, render overlays, audio, hotkeys, save data, networking, management records and events, transfers, map/match customization, and both AI hook surfaces. If you hit something the stable contract genuinely cannot do, report it so the stable API can grow that function — do not start a new classic mod for it.
