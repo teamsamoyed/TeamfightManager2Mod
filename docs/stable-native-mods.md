@@ -13,6 +13,10 @@ It differs from the classic native path (`mod-api`) in four ways:
 
 ## Getting the SDK
 
+Teamfight Manager 2 **0.8.0** ships with Stable ABI level **13**.
+
+0.8.0 SDK archive: `RELEASE_TAG_PENDING`
+
 The stable SDK is a folder named `mod-sdk-stable` containing:
 
 - `mod-api-stable/` — the API crate (plain Rust source, no dependencies).
@@ -191,9 +195,9 @@ When it uploads, it reads your binaries and records the supported platforms in t
 
 ### New API, old games
 
-The API grows by **appending**: new calls and callbacks are added, existing ones never change shape. So building against the newest SDK is always safe — your DLL still loads on older games, and a call into something the running game does not have simply returns `None` / `false` and does nothing. There is no migration step and nothing to guard.
+The API grows by appending calls, callbacks and enum values. Build against the current SDK and declare the minimum ABI your mod needs. A missing feature on an older host returns its documented fallback or leaves a newer callback unused.
 
-The reference marks each addition with the game version that introduced it, e.g. **`0.5.4+`** or **`0.6.4+`** — see [Added in 0.6.4](stable-api-reference.md#added-in-064) and [Added in 0.5.4](stable-api-reference.md#added-in-054).
+See [Added in 0.8.0](stable-api-reference.md#added-in-080) for the ABI 12 and 13 additions and their fallback behavior. If you initialize a client mod from saved settings, [wait for the current save and champion roster](stable-api-reference.md#client-save-and-roster-readiness-080-abi-12) before writing defaults.
 
 If your mod would be *pointless* on an older game — it loads and then does nothing useful — say so, and players get an "update the game" diagnostic instead of an inert mod:
 
@@ -208,6 +212,9 @@ Use this sparingly. A mod that merely *prefers* newer features should stay on th
 | (omitted) | any version with stable mod support |
 | `2` | 0.5.4 |
 | `10` | 0.6.4 |
+| `11` | 0.7.3 (Tank category) |
+| `12` | 0.8.0 (readiness, caster range, SoloRank, manager career) |
+| `13` | 0.8.0 (Exhibition and set MVP scenes) |
 
 ## The Classic Path Is Going Away
 

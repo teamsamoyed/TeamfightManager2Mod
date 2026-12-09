@@ -86,3 +86,9 @@ More behaviors (including the tier-5 legendary actives) can be registered in lat
 A registered data item joins the same pool as native mod items: it appears in the match item list while the mod is enabled, the purchase AI considers it, and disabling the mod deactivates it (existing saves keep the entry but it can no longer be bought). To make the AI actually build toward it, wire it into the upgrade graph — set its own `next_tier`, and add your key to a base piece's `next_tier` with a [merge override](asset-overrides-and-i18n.md) on `asset/base/setting/item_setting` — give it a sane `price`/`tier`, or steer builds directly with the stable API's item-build hook (`score_item` / `decide_build`).
 
 Custom visuals for proc-like flair (played via named view effects) can ship in a standalone [`.view_effects` file](data-champion-schema/visual-bindings.md#standalone-view-bindings-view_effects-files) — no champion definition needed.
+
+## 0.8.0 Item Compatibility
+
+Version 0.8.0 retains the existing built-in item keys and adds twelve data items. The expanded pool and revised upgrade paths can change item candidates and their indices. Resolve keys against the current `StableItemBuildContext` and inspect the current `ItemSetting` before patching base items or upgrade paths.
+
+When opening an older save, the host also updates the stock armor and magic-resistance stat blocks that still match their old defaults. Custom stat blocks are preserved by this migration.

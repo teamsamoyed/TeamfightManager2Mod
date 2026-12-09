@@ -64,6 +64,30 @@ A data champion is a JSON file with the `.data_champion` extension. The asset lo
 | `passive_skill2` | `DataPassiveDef` | no | none | Passive that activates once skill2 is learned. |
 | `passive_ult` | `DataPassiveDef` | no | none | Passive that activates once the ultimate is learned. |
 | `stack_skill_index` | number | no | none | Which skill icon (0 = skill, 1 = skill2, 2 = ult) shows the stack counter in match UI. |
+| `lane_prior` | object | no | `{}` | Optional lane seeding weights (0.8.0+). |
+| `patch_profile` | object or null | no | null | Optional automatic balance patch profile (0.8.0+). |
+
+## Lane Preferences and Auto-Patch Profiles (0.8.0)
+
+For example, set this field in your `.data_champion` definition.
+
+```json
+"lane_prior": { "Top": 80, "Mid": 40 }
+```
+
+Use Top, Jungle, Mid, Bottom or Support. Unlisted lanes have weight zero. Weights are nonnegative integers clamped to 100. An omitted field or all-zero map supplies no preference. These weights seed a champion without positional observations. Match evidence takes precedence, and a native prior for the same champion ID wins.
+
+Use `patch_profile` to give automatic balance patching a list of weighted stat or action fields for this champion. The patch settings asset takes precedence when it defines a profile for the same id.
+
+```json
+"patch_profile": {
+  "levers": [
+    { "cell": "body.hp", "weight": 100, "axis": "durability" }
+  ]
+}
+```
+
+Use a supported body stat after `body.` or a patchable action field after `base_attack.`, `skill1.`, `skill2.` or `ult.`. `weight` is relative to the other levers. See [Patchable Fields](patchable-fields.md) for action fields.
 
 ## Skill Icons
 

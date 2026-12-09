@@ -173,9 +173,15 @@ let exists = db.champion_info("fighter").is_some();
   was added. Disabling the mod reverts to the base champion.
 - **Edited/patched values are preserved.** Balance-patched or database-edited
   numbers for a reworked champion survive save/load; reloading the mod re-binds
-  behavior without overwriting those values.
+  behavior while preserving those values when you keep the current stats.
 - **Multiplayer.** The host's champion sheet is authoritative and syncs to clients.
   Native runtime behavior re-binds on each client that has the same mod enabled.
+
+## Loading Older Careers in 0.8.0
+
+When an older career offers **Apply New Base Stats**, choosing it replaces both the original and current champion sheets with the new-game sheets, including enabled mod champions. This clears saved action patch state and restores new-game values in place of season-patch and database-edited numbers. Unbound entries from disabled mods that are absent from the new sheet are retained. **Keep Current Stats** preserves the career's numbers. Test reworks on both load paths.
+
+In 0.8.0 the following IDs belong to built-in champions: `clockmaker`, `goblin`, `gorgon`, `mimic`, `octopus_general`, `scarecrow`, `skeleton`, `witch`. Use a unique ID for custom champions to avoid overriding these entries.
 
 ## Verifying a Rework
 

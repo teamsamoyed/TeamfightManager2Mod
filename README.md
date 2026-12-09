@@ -45,6 +45,8 @@ Native mods are for things that need custom code.
 
 New native mods should use the stable mod API: build once with any Rust toolchain, and the module keeps working across game updates. It also works on Windows, macOS, and Linux — you build a binary for each platform you want to support, put them in the same package, and the game picks the right one ([Platform Support](docs/stable-native-mods.md#platform-support)). The classic native path is **deprecated** — its SDK is Windows-only, supported through game version 0.5 only, and is no longer shipped or updated from 0.6. If you maintain a classic mod, we strongly recommend migrating it to the stable API.
 
+The current Stable SDK targets **Teamfight Manager 2 0.8.0 (ABI level 13)**. See the [SDK setup guide](docs/stable-native-mods.md#getting-the-sdk) and [0.8.0 API changes](docs/stable-api-reference.md#added-in-080).
+
 ## Start Here
 
 - [Getting Started](docs/getting-started.md)

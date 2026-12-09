@@ -184,7 +184,7 @@ The example below defines a ranged magic champion with a basic attack, two skill
 ## Top-Level Fields
 
 - `id`: Champion id. Use a new unique id to add a champion, or use an existing base-game champion id to rework that champion — see [Override Existing Champions](override-existing-champions.md). Keep it stable after release because saves, ban/pick data, and patches may refer to it.
-- `category`: `Melee`, `Range`, `Magician`, `Util`, or `Assassin`.
+- `category`: `Melee`, `Range`, `Magician`, `Util`, `Assassin`, or `Tank` (0.7.3+).
 - `tags`: Any of `AD`, `AP`, `Heal`, `Shield`, `Dot`, `CC`, `Range`, `Melee`, `Tank`, `Magic`.
 - `stat`: Base level 1 stats.
 - `growth`: Per-level stat growth.
@@ -196,6 +196,8 @@ The example below defines a ranged magic champion with a basic attack, two skill
 - `view_effects`, `view_projectiles`, `view_buffs`: Optional view bindings.
 - `passive`, `passive_skill2`, `passive_ult`: Optional named native passives (ogre/dancer-style stacks included) — see [Passives](data-champion-schema/passives.md).
 - `stack_skill_index`: Optional skill icon index that shows the stack counter.
+
+For 0.8.0 data champions, see the schema for [lane preferences and auto-patch profiles](data-champion-schema/champion-file.md#lane-preferences-and-auto-patch-profiles-080).
 
 ## Action Fields
 

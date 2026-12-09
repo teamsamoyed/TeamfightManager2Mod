@@ -11,7 +11,23 @@ Two rules make your DLL survive game updates:
 1. **Ignore unknown enum codes.** Wrappers surface codes newer than your build as `None` — skip them.
 2. **Write failure-tolerant code.** On an older game, calls into newer features fail gracefully (`None` / `false` / empty), never crash.
 
-Methods tagged with a game version (**`0.5.4+`**, **`0.6.4+`**) were added in that version. Calling one on an older game fails gracefully — nothing to guard, nothing to migrate — and a newer callback is simply never called there. Your DLL keeps loading on older games either way, so it is always safe to build against the newest SDK.
+This reference covers Teamfight Manager 2 **0.8.0**, Stable ABI level **13**. Version labels mark the first game release with a feature. Older hosts can load a mod that declares a supported minimum ABI. Use the documented fallback results when a feature is unavailable.
+
+### Added in 0.8.0
+
+| ABI | Area | Additions |
+|---|---|---|
+| 12 | Client readiness | [Save namespace and champion roster readiness](#client-save-and-roster-readiness-080-abi-12) |
+| 12 | Career | [Manager records and single-player club offer replies](#manager-career-080-abi-12) |
+| 12 | Gameplay | [Caster-based effect range](#caster-based-effect-range-080-abi-12) |
+| 12 | Server settings | [Solo rank match generation](#solo-rank-match-generation-080-abi-12) |
+| 13 | Client scenes | [Exhibition setup and set MVP highlight](#new-scenes-in-080-abi-13) |
+
+For host behavior affecting existing mods, see [Support position scaling](#support-position-scaling-080), [item compatibility](data-items.md#080-item-compatibility), and [loading older careers](override-existing-champions.md#loading-older-careers-in-080).
+
+### Added in 0.7.3 (ABI 11)
+
+`ChampionCategoryV1::Tank` has code `5`. Use `"category": "Tank"` for a data champion and declare `requires = 11` if your native mod requires this category.
 
 ### Added in 0.6.4
 
@@ -19,7 +35,7 @@ Methods tagged with a game version (**`0.5.4+`**, **`0.6.4+`**) were added in th
 |---|---|
 | AI cast gates | `StableAction::can_activate` / `target_constraint` — the AI only tries an action, or aims it at a target, when you allow it (§3-2) |
 | Casting while moving | `StableAction::can_use_with_move_by` — decide per cast from the caster's state (§3-2) |
-| Dynamic range | `StableEffectType::may_adjust_range` / `range_adjust` — extra cast range per caster/target pair; every range check reads it, the AI's included (§3-3) |
+| Dynamic range | `StableEffectType::may_adjust_range` / `range_adjust` — extra reach for a caster/target pair, including AI entity reach checks (§3-3) |
 | Cooldowns | `entity.cooldown(slot)` — remaining cooldown, charges and time to the next charge (§4-2); `entity_reduce_cooldown` — cut one slot's cooldown by a fixed amount (§4-4) |
 | Unit kills | `StablePassive::on_unit_kill` — the owner took a minion or jungle-camp kill (§3-4); `entity.kind()` tells champions, minions, camps, epic monsters and summons apart (§4-2) |
 | Draft | `StableDraftHook::decide_positions` — decide an AI team's lane assignment after the picks; the draft context now carries both lineups' athlete ids and team ids (§8-1) |
@@ -111,7 +127,7 @@ Contexts (`StableSim`, `StableClient`, …) and borrowed strings (`StrV1`) are v
 fn id(&self) -> String;                          // unique id; an existing id reworks that champion
 fn name(&self) -> String;                        // display name (i18n key recommended); defaults to id
 fn skill_icon(&self, skill_index: usize) -> (String, String);  // (sprite source, rect tag), index 0..=3
-fn category(&self) -> ChampionCategoryV1;        // Melee / Range / Magician / Util / Assassin
+fn category(&self) -> ChampionCategoryV1;        // Melee / Range / Magician / Util / Assassin / Tank (0.7.3+)
 fn tags(&self) -> Vec<ChampionTagV1>;            // Ad, Ap, Heal, Shield, Dot, Cc, Range, Melee, Tank, Magic
 fn stat(&self) -> StatV1;                        // level-1 base stats
 fn growth(&self) -> StatV1;                      // per-level growth
@@ -201,7 +217,7 @@ Reporting methods for the AI (all have defaults — the more accurately you repo
 | `auto_target() / on_caster() / can_move() -> bool` | Auto-targeting / self-cast / cast while moving |
 | `linear_move_speed() -> Option<usize>` | Linear travel speed |
 
-**Dynamic range (0.6.4+).** `range_adjust(caster, target) -> u64` adds cast range for one caster/target pair, on top of `range + growth_range × (level − 1)` — a longer reach while the caster is empowered, say. Every range check reads it, the AI's included. Also return `true` from `may_adjust_range()`: the engine skips `range_adjust` for effects that report `false`. The adjustment can only add range.
+**Target-specific range (0.6.4+).** Return a nonnegative allowance from `range_adjust(caster, target)` and opt in with `may_adjust_range()`. Entity reach checks, including the AI’s, add the allowance on top of the base range and caster bonus. Position casts use the caster-based range below.
 
 ```rust
 fn may_adjust_range(&self) -> bool { true }
@@ -232,6 +248,20 @@ impl StableEffectType for Shackle {
     fn expected_cc_time(&self) -> Option<usize> { Some(45) }
 }
 ```
+
+#### Caster-based effect range (0.8.0, ABI 12)
+
+Use a caster bonus when an empowered state extends the effect's ordinary reach, including the endpoint of a position cast. The host reads the opt-in once per effect. In your implementation of `StableEffectType`:
+
+```rust
+fn may_bonus_range(&self) -> bool { true }
+
+fn range_bonus(&self, caster: &mod_api_stable::StableEntityView<'_>) -> u64 {
+    if caster.has_buff("my_mod:empowered") { 40_000 } else { 0 }
+}
+```
+
+A base range of 20,000 now reaches 60,000 while empowered. Derive this value from a caster buff so adding or removing it invalidates the AI's cached evaluations. A private DLL flag alone does not notify the simulation. Projectile travel distance still comes from the projectile definition. Use `may_adjust_range` and `range_adjust(caster, target)` for an additional target-specific allowance. Entity reach checks add both bonuses. Position inputs have no target ID and clamp to caster range alone. Earlier hosts never call the new methods. Declare `requires = 12` if your mod needs them.
 
 ### 3-4. `StablePassive` — every hook receives `&mut StableSim`
 
@@ -357,7 +387,7 @@ Received by effect `apply`, passive/item callbacks, and match hooks. Player AI g
 | `add_buff(target, &BuffV1)` / `apply_cc(target, &CcV1)` | Grant a buff / CC |
 | `entity_add_shield(id, amount, duration_ticks) -> bool` **0.5.4+** | Grant a damage-absorbing shield. Shields stack as separate layers, like the built-in shield effect; read the total back with `entity.shield()` |
 | `entity_clear_shield(id) -> usize` **0.5.4+** | Drop every shield layer (returns count) |
-| `entity_remove_buff(id, name) -> usize` | Remove every buff with that name (returns count) |
+| `entity_remove_buff(id, name) -> usize` | Remove every stat-buff stack whose name matches exactly (returns count) |
 | `entity_clear_cc(id) -> usize` | Clear all crowd control (returns count) |
 | `deal_damage_typed(attacker, target, amount, DamageTypeV1, AttackTypeV1)` | One damage amount with an explicit type. `DamageTypeV1::Fixed` is **true damage**: no mitigation, but unlike `deal_damage_raw` it still records statistics, awards kill/assist credit and procs items |
 | `entity_set_invisible(id, ticks)` | Hide the entity for `ticks` — enemies lose vision of it and cannot target it |
@@ -373,6 +403,10 @@ Received by effect `apply`, passive/item callbacks, and match hooks. Player AI g
 The displacement trio (`entity_knockback` / `entity_grab` / `entity_pull`) is **caster-relative** — the direction comes from the two entities' positions, so there is no direction argument. For displacement in an explicit direction, `apply_cc` with `CcKindV1::ForceMove` and `dx`/`dy` remains the tool.
 
 `deal_damage` is what you want in almost every case: it applies resistances and crit, records damage-dealt and damage-taken statistics, awards **kill and assist credit**, procs the target's and attacker's items and buffs, applies lifesteal and reflect, and shows the damage number in the match view. A shield is not a buff — it is a separate absorb layer, so grant it with `entity_add_shield`, not `add_buff`.
+
+#### Support position scaling (0.8.0)
+
+In MOBA matches, the Support position bonus can scale shields and beneficial buff values applied to another allied champion and extend hard crowd control on enemy champions. The host applies it when the effect has a caster attributed to a Support player. This affects already-built mods using `entity_add_shield`, `add_buff`, `entity_stack_buff` or `apply_cc` in those contexts. Test effect magnitudes and durations before adding your own scaling.
 
 ### 4-5. Direct mutation (custom-rule building blocks)
 
@@ -503,7 +537,7 @@ fn on_end(&self);                                                 // shutdown
 
 ### 6-2. Scene
 
-`scene_kind() -> Option<SceneKindV1>` — Loading, Title, NewGame, DatabaseEdit, InGame, GameTest, Room, Lobby. `is_in_game()`.
+`scene_kind() -> Option<SceneKindV1>` — Loading, Title, NewGame, DatabaseEdit, InGame, GameTest, Room, Lobby, Exhibition (0.8.0+). `is_in_game()`.
 
 **NewGame-scene accessors** (graceful failure elsewhere):
 
@@ -515,6 +549,15 @@ fn on_end(&self);                                                 // shutdown
 | `new_game_option_get_json(path)` / `new_game_option_set_json(path, json)` | The play-option document |
 
 Play-option document fields: `difficulty`, `simulation_intensity`, `patch_period`, `patch_intensity_setting`, `champion_pool`, `champion_add_count`, `banpick_style`, `banpick_time_limit`, `league_rule`, `cup_rule`, `group_stage_format`, `custom_champions`, `always_delegate_to_staff`, `condense_competition_matchdays`, `view_stat`, and the scout filter set.
+
+#### New scenes in 0.8.0 (ABI 13)
+
+| API | New value in 0.8.0 (ABI 13) | When it appears |
+|---|---|---|
+| `scene_kind()` | `SceneKindV1::Exhibition = 8` | Exhibition setup from the title screen, where the player chooses two teams for a series outside a career save. During play the outer scene is `InGame`. |
+| `client_scene_kind()` | `ClientSceneKindV1::MvpHighlight = 15` | Set MVP highlight replay after a set and before the result screen or championship celebration. |
+
+An SDK built before ABI 13 returns `None` for an unfamiliar scene code. Keep a fallback for unknown codes when matching scenes. Declare `requires = 13` if your mod depends on recognizing these scenes.
 
 ### 6-3. UI
 
@@ -639,6 +682,37 @@ Key names are the engine's key enum names: `"A"`–`"Z"`, `"F1"`–`"F12"`, `"Ta
 
 `save_can_write()`, `save_version()` / `save_set_version(v)`, `save_contains_key(k)`, `save_get_bytes / save_get_string(k)`, `save_set_bytes / save_set_string(k, v)`, `save_remove_key(k)`, `save_keys()`.
 
+#### Client save and roster readiness (0.8.0, ABI 12)
+
+| StableClient method | Result |
+|---|---|
+| `save_namespace_ready()` | `SaveNamespaceStatus::Unsupported` on earlier hosts, `Pending` before the current snapshot, or `Ready { generation: u64, has_namespace: bool }`. A namespace with only a version still exists. |
+| `champion_roster_ready()` | `None` on earlier hosts. `Some(true)` once the host finishes binding the current sheet, even if a mod champion could not be attached. A replacement sheet goes through binding again. |
+
+Wait for readiness before writing defaults. A write made before the snapshot arrives can overwrite real server data. A session generation identifies the current connection in this client process, including a new generation on reconnecting to the same save. Repeated snapshots and ordinary save updates preserve it. Poll from `post_update`. The server extension already has authoritative data in `on_server_start`. At registration, `StableHost::abi_level()` reports the host level. Declare `requires = 12` if support is mandatory.
+
+```rust
+// Inside post_update; initialized_generation is per-mod, process-local state.
+use mod_api_stable::SaveNamespaceStatus::*;
+match (ctx.save_namespace_ready(), ctx.champion_roster_ready()) {
+    (Unsupported, _) | (_, None) => self.update_with_legacy_guards(ctx),
+    (Ready { generation, has_namespace }, Some(true)) => {
+        let mut last = self.initialized_generation.lock().unwrap_or_else(|err| err.into_inner());
+        if *last != Some(generation) {
+            let names = ctx.champion_names();
+            // Read and validate existing settings, or use in-memory defaults.
+            // Never overwrite an unreadable or incomplete saved configuration.
+            if self.try_init_positions(ctx, has_namespace, &names) {
+                *last = Some(generation);
+            }
+        }
+    }
+    _ => {} // Pending or a roster rebind in progress. Do not write.
+}
+```
+
+A roster rebind can finish within the same generation. Refresh any information derived from the roster as needed and keep one-time save initialization tied to the generation.
+
 ### 6-8. Networking (client ↔ management server)
 
 - `send_command(command, payload) -> bool` — delivered to your server extension's `handle_command`.
@@ -672,12 +746,29 @@ Key names are the engine's key enum names: `"A"`–`"Z"`, `"F1"`–`"F12"`, `"Ta
 
 **Native effect discovery**: `native_effect_names() -> Vec<String>` — every registered native effect, base game and loaded mods alike. These are exactly the names `StableSim::queue_effect` and a `.data_champion` `DataEffectDef::Native { effect_ref }` accept.
 
-**Current screen**: `client_scene_kind() -> Option<ClientSceneKindV1>` (Main, Lineup, StadiumEntrance, Match, MatchResult, LockerRoom, InGame, Prologue, PrologueFirst, TutorialMorgad, TutorialSerpen, Tutorial5v5, ChampionshipCelebration, AwardsCeremony), `client_main_tab() -> Option<String>` (tab name on the Main screen: "Home" / "Squad" / "Schedule" / "PlayerDetail" / …).
+**Current screen**: `client_scene_kind() -> Option<ClientSceneKindV1>` (Main, Lineup, StadiumEntrance, Match, MatchResult, LockerRoom, InGame, Prologue, PrologueFirst, TutorialMorgad, TutorialSerpen, Tutorial5v5, ChampionshipCelebration, AwardsCeremony, SetFeedback, MvpHighlight (0.8.0+)), `client_main_tab() -> Option<String>` (tab name on the Main screen: "Home" / "Squad" / "Schedule" / "PlayerDetail" / …).
 
-**Settings reads**: `setting_get_json(SettingTargetV1::{GameSetting | ItemSetting}, path)` (+ `setting_get_i64` / `setting_get_string`). `AutoPatch` is server-only (§7-3).
+**Settings reads**: `setting_get_json(SettingTargetV1::{GameSetting | ItemSetting}, path)` (+ `setting_get_i64` / `setting_get_string`). `AutoPatch` and `SoloRank` are server-only (§7-3).
 GameSetting path examples: `"kill_gold"`, `"start_gold"`, `"gold_per_second"`, `"respawn_tick"`, `"visible_distance"`, `"return_tick"`, `"melee_minion.stat.hp"`. **Writes** happen server-side (§7-3) or via asset overrides.
 
 ---
+
+#### Manager career (0.8.0, ABI 12)
+
+Read the active career snapshot from `StableClient`.
+
+| Method | Data |
+|---|---|
+| `manager_profiles() -> Option<Vec<StableManagerProfile>>` | Owned name, save-local manager ID, club ID, player flag, appointment date, reputation, warnings, wins, losses, titles, annual salary and optional contract end. |
+| `manager_offers() -> Option<Vec<ManagerOfferV1>>` | Unanswered offers. Each has the player manager ID, destination club, creation date, snapshot offer index, reply deadline, offered annual salary, term in years, and forced-offer and approach flags. |
+| `manager_pending_move() -> Option<Option<ManagerMoveV1>>` | An accepted move with the player manager ID, destination, effective date, agreed salary and years, salary demand code and firing flag. |
+| `manager_renewal() -> Option<Option<ManagerRenewalV1>>` | An open renewal with the player manager ID, club, deadline, salary, term and probation flag. |
+| `manager_changes() -> Option<Vec<ManagerChangeV1>>` | Each recorded appointment or departure has a date, club, previous and next manager IDs, and a `ManagerChangeReasonV1` code. A move can produce separate records for the two clubs. |
+| `answer_manager_offer(&offer, accept) -> Option<bool>` | Queues the current single-player messenger's standard acceptance or decline for the offer's snapshot index, club and creation date. |
+
+Dates are Gregorian days from CE, where 0001-01-01 is 1. Salaries are annual game currency amounts before display formatting. Raw absent IDs are `usize::MAX`. Raw absent contract dates are `i32::MIN`. Raw profile names are borrowed for the current callback. The safe profile wrapper owns its name and uses `Option` for club and contract end.
+
+An outer `None` means an unsupported host. An empty list or `Some(None)` for a singleton means the host supports the query and the current snapshot has no matching data. Read from an active game and refresh the displayed offers from the current save before acting. For replies, `Some(false)` means the client did not queue the request. `Some(true)` confirms queueing. Use a later snapshot to confirm the outcome. The server checks the owner, offer identity, deadline and reply option. A forced offer cannot be declined. A successful acceptance schedules the existing next-day move.
 
 ## 7. Server context (`StableServerCtx`)
 
@@ -706,13 +797,15 @@ ctx.send_command("remember_note", b"hello");
 for ev in ctx.take_events() { if ev.event == "note_saved" { /* ... */ } }
 ```
 
-### 7-2. Mod save data (authoritative) — same surface as the client
+### 7-2. Mod save data (authoritative)
+
+The server can read the authoritative namespace in `on_server_start`. Snapshot and roster readiness queries are client APIs.
 
 `save_version / save_set_version`, `save_contains_key`, `save_get_bytes / save_get_string`, `save_set_bytes / save_set_string`, `save_remove_key`, `save_keys`.
 
 ### 7-3. Settings documents (apply to later matches)
 
-`setting_get_json(target, path)` / `setting_set_json(target, path, json)` plus sugar `setting_get / setting_set` for `i64`, `f64`, `bool`, `string`. Targets: `GameSetting`, `ItemSetting`, `AutoPatch` (0.6.4+). Atomic reject on violation.
+`setting_get_json(target, path)` / `setting_set_json(target, path, json)` plus sugar `setting_get / setting_set` for `i64`, `f64`, `bool`, `string`. Targets include `GameSetting`, `ItemSetting`, `AutoPatch` (0.6.4+) and `SoloRank` (0.8.0+). Atomic reject on violation.
 
 **`AutoPatch` (0.6.4+)** is the save's balance auto-patch configuration — the same numbers the database editor's auto-patch settings edit. It lives in the save, so only the server can read it (the client read returns `None`). A write applies from the next generated patch; an all-zero document counts as unset and falls back to the defaults, as in the editor.
 
@@ -722,6 +815,24 @@ for ev in ctx.take_events() { if ev.event == "note_saved" { /* ... */ } }
 | `meta_stale_bonus_threshold` / `meta_stale_bonus_count`, `meta_stale_high_threshold` / `meta_stale_high_bonus_count` | Once this many champions have stayed in the meta for 3+ patches, add this many nerf and buff targets (two tiers) |
 | `unpicked_{major\|minor}_{min\|max}_count`, `unpicked_buff_repeat_count` | How many long-unpicked champions a patch buffs, and how many times that buff is applied |
 | `repeat_medium_streak_threshold` / `repeat_medium_count`, `repeat_high_streak_threshold` / `repeat_high_count` | A champion that stays meta or unpicked for this many patches in a row has its change applied this many times |
+
+#### Solo rank match generation (0.8.0, ABI 12)
+
+On the server, set the number of matches generated per eligible region per new date. Apply the setting on each server start. The override lasts for the current session and stays out of the save. Previously scheduled matches, including dates in the seven-day presimulation window, keep their original counts.
+
+```rust
+use mod_api_stable::SettingTargetV1;
+let target = SettingTargetV1::SoloRank;
+let field = "daily_matches_per_region_override";
+if ctx.setting_get_json(target, "").is_some() {
+    let _applied = ctx.setting_set_i64(target, field, 2);
+}
+// To restore the default, call ctx.setting_set_json(target, field, "null").
+```
+
+A supported server returns `{"daily_matches_per_region_override":null}` by default, which draws 6 to 8 matches per eligible region and day. Accepted overrides are integers from 1 through 8. Invalid writes return false and preserve the current setting. Older hosts return None on reads and false on writes. Client reads return None. The existing solo rank option and tutorial rules still control eligibility.
+
+A whole-document write must contain exactly the `daily_matches_per_region_override` field.
 
 ### 7-4. Record documents (authoritative writes)
 
@@ -734,6 +845,8 @@ for ev in ctx.take_events() { if ev.event == "note_saved" { /* ... */ } }
 let league_id = ctx.record_ids(RecordKindV1::League)[0];
 ctx.record_set_string(RecordKindV1::League, league_id, "name", "Modded Super League");
 ```
+
+When writing `Tournament.prize_money`, assign positive amounts only to places the tournament format actually ranks. A positive entry past the last available place can prevent the entire payout and leave the competition unfinalized, even after the final. Use zero for unused trailing entries.
 
 ### 7-5. News injection
 
@@ -982,7 +1095,7 @@ All enum codes are `u32` and append-only — treat unknown codes as "skip".
 
 | Enum | Variants |
 |---|---|
-| `ChampionCategoryV1` | Melee, Range, Magician, Util, Assassin |
+| `ChampionCategoryV1` | Melee, Range, Magician, Util, Assassin, Tank = 5 (ABI 11) |
 | `ChampionTagV1` | Ad, Ap, Heal, Shield, Dot, Cc, Range, Melee, Tank, Magic |
 | `ItemTagV1` | Ad, Ap, AttackSpeed, Defense, MagicResistance, Hp, DefensePenetration, Vamp, HealReduce, ShieldBreak, MoveSpeed, AttackRange, Shield, HpPercentDamage, AsDebuff, ReflectDamage, Toughness, MrDebuff, RangeDamage, MrPenetration, CooltimeReduce, DotDamage, HpRegen, MyHpPercentDamage, ShareDamage, Range |
 | `ItemCategoryV1` | Ad, AttackSpeed, Defense, MagicResistance, Magic, Hp, Support (0.5.4+) |
@@ -997,20 +1110,22 @@ All enum codes are `u32` and append-only — treat unknown codes as "skip".
 | `InputKindV1` | Move, Return, Attack, Skill, Skill2, Ult |
 | `EventTargetKindV1` | Broadcast, Player, Team |
 | `CommandResultV1` | Pass, Handled |
-| `SceneKindV1` | Loading, Title, NewGame, DatabaseEdit, InGame, GameTest, Room, Lobby |
+| `SceneKindV1` | Loading, Title, NewGame, DatabaseEdit, InGame, GameTest, Room, Lobby, Exhibition = 8 (ABI 13) |
 | `UiEventKindV1` | Click, RightClick, CheckboxSelect, TreeViewSelect, TreeViewRightClick, TreeViewMove, TextEditComplete, Remove, Custom, Changed |
 | `DraftPhaseV1` | Ban, Pick, Position (0.6.4+) |
 | `DifficultyV1` | Easy, Normal, Hard |
 | `DraftDecisionKindV1` | Pass, Add, Replace |
 | `AiDecisionKindV1` | Pass, Replace |
 | `GameModeKindV1` | Moba, SingleLane, DeathMatch |
-| `SettingTargetV1` | GameSetting, ItemSetting, AutoPatch (0.6.4+) |
+| `ManagerChangeReasonV1` (ABI 12) | Fired = 0, Relegated = 1, PlayerArrived = 2, PlayerLeft = 3, Appointed = 4 |
+| `ManagerContractDemandV1` (ABI 12) | Standard = 0, Raise = 1, Budget = 2 |
+| `SettingTargetV1` | GameSetting, ItemSetting, AutoPatch (0.6.4+), SoloRank = 3 (ABI 12) |
 | `RecordKindV1` | Team, Athlete, League, Tournament, Staff, MatchNormal, MatchPractice, MatchTutorial, MatchSoloRank, LeagueCompetition, TournamentCompetition, SoloRankMatch, KnowledgeBase, YearSchedule, Match, MatchReplay |
 | `TextAlignXV1` / `TextAlignYV1` | Left, Center, Right / Top, Center, Bottom |
 | `ProjectileMoveKindV1` | Target, Linear |
 | `ManagementEventKindV1` | MatchFinished, TransferCompleted, SeasonRollover |
 | `SimOriginKindV1` | Unknown, ServerPresim, ClientMatchView, ClientSpectate, ClientReplay, Tool |
-| `ClientSceneKindV1` | Main, Lineup, StadiumEntrance, Match, MatchResult, LockerRoom, InGame, Prologue, PrologueFirst, TutorialMorgad, TutorialSerpen, Tutorial5v5, ChampionshipCelebration, AwardsCeremony |
+| `ClientSceneKindV1` | Main, Lineup, StadiumEntrance, Match, MatchResult, LockerRoom, InGame, Prologue, PrologueFirst, TutorialMorgad, TutorialSerpen, Tutorial5v5, ChampionshipCelebration, AwardsCeremony, SetFeedback = 14, MvpHighlight = 15 (ABI 13) |
 | `InputEventKindV1` | KeyPressed, KeyReleased |
 | `SkillSlotV1` (0.6.4+) | Attack, Skill, Skill2, Ult |
 | `EntityKindV1` (0.6.4+) | Champion, Minion, Jungle, Epic, Serpen, Tower, Nexus, Summon |

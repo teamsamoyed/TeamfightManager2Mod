@@ -8,6 +8,7 @@ Range
 Magician
 Util
 Assassin
+Tank
 ```
 
 Default: `Melee`.
