@@ -11,7 +11,27 @@ Two rules make your DLL survive game updates:
 1. **Ignore unknown enum codes.** Wrappers surface codes newer than your build as `None` — skip them.
 2. **Write failure-tolerant code.** On an older game, calls into newer features fail gracefully (`None` / `false` / empty), never crash.
 
-This reference covers Teamfight Manager 2 **0.8.0**, Stable ABI level **13**. Version labels mark the first game release with a feature. Older hosts can load a mod that declares a supported minimum ABI. Use the documented fallback results when a feature is unavailable.
+This reference covers Teamfight Manager 2 **0.8.1**, Stable ABI level **14**. Version labels mark the first game release with a feature. Older hosts can load a mod that declares a supported minimum ABI. Use the documented fallback results when a feature is unavailable.
+
+### Added in 0.8.1
+
+| Area | Addition |
+|---|---|
+| Draft (ABI 14) | [Where a draft callback comes from, and which match and set it belongs to](#draft-context-origin-and-match-identity-081-abi-14) |
+| Scenes | [Read and write the Exhibition champion pool](#champion-pool-on-the-exhibition-screen-081) with the existing play-option slots |
+| Data champions | [`{Effect.field}` values in skill descriptions](data-champion-schema/actions.md#values-in-descriptions) |
+
+**Rebuild your mod if it uses `StableItemBuildHook`.** SDKs from before 0.8.1 never exported item build hooks, so the game did not receive them. See [§8-2](#8-2-item-build-hook-stableitembuildhook--054).
+
+Changes that reach already-built modules and data mods:
+
+- **Draft hooks and the head coach.** Ban and pick advice now passes the champion identities, team ids and lineups to the hook. `decide_positions` also runs when the player delegates the lane swap to the head coach.
+- **Item build hooks** that are registered also apply to solo rank, composition tests and the all-star match.
+- **Settings writes and item values.** See [settings writes](#settings-writes-and-item-values-081) for what a career keeps after a server mod changes `GameSetting` or `ItemSetting`.
+- **Custom champion pools.** Patches no longer add champions from mods to a career that uses a Custom champion pool.
+- **Mod items.** Careers started from a custom database run mod item behavior from the first match, and replays of earlier patches run it too.
+- **Map mods.** Removing a bush that the lane AI hides in no longer closes the game.
+- **Load diagnostics.** Players are told in their own language [why an enabled mod was not turned on](troubleshooting.md#the-mod-appears-but-cannot-be-enabled).
 
 ### Added in 0.8.0
 
@@ -519,6 +539,8 @@ Document fields: `walls` / `bushes` / `regions` (30×30 integer grids), `nexus_p
 
 **Limit**: pathfinding and vision are baked offline from the original terrain, so large wall/bush rework confuses movement AI — object placement (towers, camps, nexus, fountains, lanes) is fully live.
 
+On 0.8.0 and earlier, removing a bush that the lane AI uses to set up a gank could close the game. From 0.8.1 the AI skips that gank.
+
 ---
 
 ## 6. Client context (`StableClient`)
@@ -533,7 +555,7 @@ fn on_end(&self);                                                 // shutdown
 ```
 
 - **Render hooks are read-only**: every read (UI queries, data, scene) works, every mutation (UI writes, handler registration, save, net) returns `false`. In exchange, the `draw_*` surface is live only here. `pre_render` draws under the game's own commands, `post_render` over them (z permitting).
-- **UI event handlers get a reduced context**: UI and assets work; scene/save/net/data do not. Do data work in update hooks.
+- **UI event handlers get a reduced context**: UI and assets work; scene/save/net/data do not. Do data work in update hooks. The exception, from 0.8.1, is the pair of play-option JSON slots on the New Game and Exhibition screens (§6-2).
 
 ### 6-2. Scene
 
@@ -549,6 +571,27 @@ fn on_end(&self);                                                 // shutdown
 | `new_game_option_get_json(path)` / `new_game_option_set_json(path, json)` | The play-option document |
 
 Play-option document fields: `difficulty`, `simulation_intensity`, `patch_period`, `patch_intensity_setting`, `champion_pool`, `champion_add_count`, `banpick_style`, `banpick_time_limit`, `league_rule`, `cup_rule`, `group_stage_format`, `custom_champions`, `always_delegate_to_staff`, `condense_competition_matchdays`, `view_stat`, and the scout filter set.
+
+#### Champion pool on the Exhibition screen (0.8.1)
+
+`new_game_option_get_json` / `new_game_option_set_json` also work on the Exhibition setup screen. There the document holds the champion pool only:
+
+| Field | Values |
+|---|---|
+| `champion_pool` | `"All"` or `"Custom"` |
+| `custom_champions` | Array of champion id strings |
+
+```rust
+// From a button your mod added to the Champion Settings popup
+ctx.new_game_option_set_json("champion_pool", r#""Custom""#);
+ctx.new_game_option_set_json("custom_champions", r#"["my_mod_alpha","my_mod_beta"]"#);
+```
+
+- An empty path reads or writes the whole document, which must contain both fields. Other paths and unknown values are rejected.
+- On New Game and Exhibition, both calls work in update hooks and in your UI click and path callbacks.
+- A Champion Settings popup that is already open redraws its selection and counts. Its Confirm and Cancel buttons work as usual. On New Game it redraws after a change to `custom_champions` or `banpick_style`.
+- To select or clear one champion, read the list, add or remove its id, and write the list back.
+- On 0.8.0 and earlier, the calls return `None` / `false` on the Exhibition screen and inside UI callbacks. Declare `requires = 14` if your mod depends on them.
 
 #### New scenes in 0.8.0 (ABI 13)
 
@@ -816,6 +859,14 @@ The server can read the authoritative namespace in `on_server_start`. Snapshot a
 | `unpicked_{major\|minor}_{min\|max}_count`, `unpicked_buff_repeat_count` | How many long-unpicked champions a patch buffs, and how many times that buff is applied |
 | `repeat_medium_streak_threshold` / `repeat_medium_count`, `repeat_high_streak_threshold` / `repeat_high_count` | A champion that stays meta or unpicked for this many patches in a row has its change applied this many times |
 
+#### Settings writes and item values (0.8.1)
+
+A write that changes `GameSetting` or `ItemSetting` is sent to connected clients, and replays recorded before the write keep playing with the earlier values.
+
+Once a career's item settings have been changed, by a server mod or by editing the database during the career, the career keeps the saved values, `next_tier` paths and order of the items it already has. Loading the career does not replace them with newer ones from an item mod or a game update. Items the career does not have yet, from a mod enabled later or from a new game version, are still added and linked from their `previous_tier` items.
+
+An entry that you remove from `mod_items` comes back the next time the career loads. To keep it removed, remove it again on every load, for example in `on_server_start`.
+
 #### Solo rank match generation (0.8.0, ABI 12)
 
 On the server, set the number of matches generated per eligible region per new date. Apply the setting on each server start. The override lasts for the current session and stays out of the save. Previously scheduled matches, including dates in the seven-day presimulation window, keep their original counts.
@@ -910,7 +961,7 @@ fn decide_positions(&self, ctx: &StableDraftContext<'_>) -> Option<Vec<usize>>; 
 
 - **score**: called per candidate; adjusts the built-in AI's score. Final selection still uses difficulty-based top-k randomness.
 - **decide**: return `Some(champion_id)` to **lock in that exact champion** — bypasses scoring and top-k randomness entirely. Ids outside the candidate pool (banned/taken/unavailable) are ignored and selection falls back to normal scoring. If several hooks decide, the last one wins.
-- **positions (0.6.4+)**: once an AI team's picks are in, it assigns them to lanes, and `ctx.phase()` is `Position`. Return one index into `ctx.ally_picks()` per lane slot of `ctx.slot_lanes()`, in slot order. A decision replaces the whole assignment, and anything but a complete permutation is ignored. If several hooks decide, the last one wins; `None` keeps the engine's assignment. Score hooks never see the `Position` phase.
+- **positions (0.6.4+)**: once an AI team's picks are in, it assigns them to lanes, and `ctx.phase()` is `Position`. Return one index into `ctx.ally_picks()` per lane slot of `ctx.slot_lanes()`, in slot order. A decision replaces the whole assignment, and anything but a complete permutation is ignored. If several hooks decide, the last one wins; `None` keeps the engine's assignment. Score hooks never see the `Position` phase. From 0.8.1 it also runs when the player delegates the lane swap to the head coach; the result is a preview, and the player's final order is what counts.
 - Scores are `f32` (draft runs outside the deterministic sim zone).
 
 `StableDraftContext`:
@@ -942,9 +993,27 @@ fn decide_positions(&self, ctx: &StableDraftContext<'_>) -> Option<Vec<usize>> {
 }
 ```
 
+#### Draft context: origin and match identity (0.8.1, ABI 14)
+
+| Method | Description |
+|---|---|
+| `source() -> DraftSourceV1` | `MatchDecision`: a decision used in the match. `CoachAdvice`: a head coach recommendation for the player. `Unknown`: an older game, or a call the game did not label. `InternalEvaluation` is reserved |
+| `match_kind() -> DraftMatchKindV1` | `Tutorial`, `Normal`, `Practice`, `SoloRank` or `Unknown` |
+| `match_id() -> Option<u64>` | Match id within the current career and match kind |
+| `set_index() -> Option<u64>` | Zero-based set number |
+| `draft_context_id() -> Option<u64>` | An id shared by both teams, every turn and the coach advice of one set. It lasts for the current session: a reloaded or rebuilt set gets a new id |
+
+- **Head coach advice calls the same hooks.** It builds a score list as well as the recommendation, so `score_ban` / `score_pick` can run even when your `decide_ban` / `decide_pick` returns a champion. If your mod counts decisions or keeps state per draft, check `source()`.
+- `is_explore()` is the AI's exploration setting, not the origin of the call. It can be `true` in a real practice match.
+- Older games return `Unknown` and `None`. Declare `requires = 14` if your mod cannot work without these values.
+
 ### 8-2. Item build hook (`StableItemBuildHook`) — 0.5.4+
 
 Decides which **final items** the AI targets for a player. It runs once per player when a match's builds are picked, after the team's personal-tactics overrides have been applied — so this is the hook to use when your mod adds items and wants them actually built.
+
+> **Rebuild with the 0.8.1 SDK.** A module built with an earlier SDK never exported its item build hooks, so `add_item_build_hook` had no effect. No `requires` value is needed for the fix: a rebuilt module also registers its hooks on 0.8.0.
+
+From 0.8.1 the hook applies to regular matches, solo rank, composition tests and the all-star match. Solo rank calls it once, when the match is scheduled, and stores the build. Replays use the stored build and do not call the hook again.
 
 ```rust
 fn id(&self) -> String;
@@ -978,7 +1047,7 @@ fn decide_build(&self, ctx: &StableItemBuildContext<'_>) -> Vec<usize> {
     let Some(mine) = ctx.item_index("my_mod_aegis") else { return Vec::new() };
     let mut build = vec![mine];
     build.extend(ctx.base_build().iter().copied().filter(|&i| i != mine));
-    build.truncate(3);
+    build.truncate(4);   // four item slots
     build
 }
 ```
@@ -1113,6 +1182,8 @@ All enum codes are `u32` and append-only — treat unknown codes as "skip".
 | `SceneKindV1` | Loading, Title, NewGame, DatabaseEdit, InGame, GameTest, Room, Lobby, Exhibition = 8 (ABI 13) |
 | `UiEventKindV1` | Click, RightClick, CheckboxSelect, TreeViewSelect, TreeViewRightClick, TreeViewMove, TextEditComplete, Remove, Custom, Changed |
 | `DraftPhaseV1` | Ban, Pick, Position (0.6.4+) |
+| `DraftSourceV1` (ABI 14) | Unknown = 0, MatchDecision = 1, CoachAdvice = 2, InternalEvaluation = 3 (reserved) |
+| `DraftMatchKindV1` (ABI 14) | Unknown = 0, Tutorial = 1, Normal = 2, Practice = 3, SoloRank = 4 |
 | `DifficultyV1` | Easy, Normal, Hard |
 | `DraftDecisionKindV1` | Pass, Add, Replace |
 | `AiDecisionKindV1` | Pass, Replace |
@@ -1141,7 +1212,7 @@ All enum codes are `u32` and append-only — treat unknown codes as "skip".
 | `draw_*` | ❌ | ❌ | ✅ | — | — |
 | Audio | ✅ | ✅ | ✅ | — | — |
 | Keyboard snapshot | ✅ | ✅ | ✅ | — | — |
-| Scene kind / NewGame accessors | ✅ (right scene) | ❌ (no scene) | reads only | — | — |
+| Scene kind / NewGame accessors | ✅ (right scene) | ❌ (no scene; play-option JSON slots ✅ from 0.8.1) | reads only | — | — |
 | Save / net / management data (client) | ✅ (InGame) | ❌ | reads ✅ / writes ❌ | — | — |
 | Sim reads | — | — | — | ✅ | ✅ |
 | Sim mutation / spawns / strategy writes | — | — | — | ❌ inert | ✅ |

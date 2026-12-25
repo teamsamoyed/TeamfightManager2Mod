@@ -13,7 +13,9 @@ It differs from the classic native path (`mod-api`) in four ways:
 
 ## Getting the SDK
 
-Teamfight Manager 2 **0.8.0** ships with Stable ABI level **13**.
+Teamfight Manager 2 **0.8.1** ships with Stable ABI level **14**.
+
+If your mod uses `StableItemBuildHook`, rebuild it with this SDK: earlier SDKs [did not export item build hooks](stable-api-reference.md#8-2-item-build-hook-stableitembuildhook--054).
 
 The stable SDK is a folder named `mod-sdk-stable` containing:
 
@@ -195,7 +197,7 @@ When it uploads, it reads your binaries and records the supported platforms in t
 
 The API grows by appending calls, callbacks and enum values. Build against the current SDK and declare the minimum ABI your mod needs. A missing feature on an older host returns its documented fallback or leaves a newer callback unused.
 
-See [Added in 0.8.0](stable-api-reference.md#added-in-080) for the ABI 12 and 13 additions and their fallback behavior. If you initialize a client mod from saved settings, [wait for the current save and champion roster](stable-api-reference.md#client-save-and-roster-readiness-080-abi-12) before writing defaults.
+See [Added in 0.8.1](stable-api-reference.md#added-in-081) and [Added in 0.8.0](stable-api-reference.md#added-in-080) for the ABI 12 to 14 additions and their fallback behavior. If you initialize a client mod from saved settings, [wait for the current save and champion roster](stable-api-reference.md#client-save-and-roster-readiness-080-abi-12) before writing defaults.
 
 If your mod would be *pointless* on an older game — it loads and then does nothing useful — say so, and players get an "update the game" diagnostic instead of an inert mod:
 
@@ -213,6 +215,7 @@ Use this sparingly. A mod that merely *prefers* newer features should stay on th
 | `11` | 0.7.3 (Tank category) |
 | `12` | 0.8.0 (readiness, caster range, SoloRank, manager career) |
 | `13` | 0.8.0 (Exhibition and set MVP scenes) |
+| `14` | 0.8.1 (draft callback origin and match identity) |
 
 ## The Classic Path Is Going Away
 

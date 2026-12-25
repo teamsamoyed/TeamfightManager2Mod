@@ -199,6 +199,8 @@ The example below defines a ranged magic champion with a basic attack, two skill
 
 For 0.8.0 data champions, see the schema for [lane preferences and auto-patch profiles](data-champion-schema/champion-file.md#lane-preferences-and-auto-patch-profiles-080).
 
+In a career that uses a Custom champion pool, patches do not add champions from mods (0.8.1+). Such a champion is in the pool only if it was selected when the pool was set up.
+
 ## Action Fields
 
 - `action_name`: Animation tag to play, such as `attack`, `skill`, `skill2`, or `ult`.
@@ -301,6 +303,8 @@ Descriptions usually point to i18n keys:
 ```
 
 Add those keys through an i18n merge. See [Asset Overrides and i18n](asset-overrides-and-i18n.md).
+
+From 0.8.1, descriptions can include the action's current numbers, such as `{Stun.duration}` or `{Attack#2.attack_ratio}`. See [values in descriptions](data-champion-schema/actions.md#values-in-descriptions).
 
 ## Reworking an Existing Champion
 

@@ -24,6 +24,8 @@ Installed dependencies are included automatically when the dependent mod is enab
 
 Mod dependency version requirements use semantic versioning. For the special `base` dependency, the major version is `0` during Early Access and `1` for the full release line. Minor versions are for feature, content, data-format, or compatibility changes, while patch versions are for bug-fix-only updates.
 
+From 0.8.1 the game gives the reason in the player's language: the mod's files are not on the PC, a required mod is not installed, not turned on or the wrong version, or the game version is not supported. An enabled mod whose files are missing also appears in Mod Manager, where it can be turned off.
+
 ## The Game Disables the Mod
 
 The game disables a mod when it cannot safely load it. Common causes:

@@ -87,6 +87,10 @@ A registered data item joins the same pool as native mod items: it appears in th
 
 Custom visuals for proc-like flair (played via named view effects) can ship in a standalone [`.view_effects` file](data-champion-schema/visual-bindings.md#standalone-view-bindings-view_effects-files) — no champion definition needed.
 
+## Edited Item Values in a Career (0.8.1)
+
+If a career's item settings have been changed, by a server mod or by editing the database during the career, that career keeps its saved values, `next_tier` paths and order for the items it already has. A later update to your `.data_item` file does not change them there. Items that are new to the career are still added and linked from their `previous_tier` items. Test value changes in a new career.
+
 ## 0.8.0 Item Compatibility
 
 Version 0.8.0 retains the existing built-in item keys and adds twelve data items. The expanded pool and revised upgrade paths can change item candidates and their indices. Resolve keys against the current `StableItemBuildContext` and inspect the current `ItemSetting` before patching base items or upgrade paths.

@@ -47,6 +47,52 @@
 | `description` | string | `""` | Plain text or i18n key. i18n keys should include the full `#asset/...?...` form. |
 | `effect` | `DataEffectDef` or null | null | What happens at `start_timing`. |
 
+## Values in Descriptions
+
+From 0.8.1 a description can show the current numbers of its own action. They follow balance patches, so the text never goes stale. Older games show these placeholders as written, so set the [`base` requirement](../mod-package.md#base-game-version-dependency) to `">=0.8.1"` if you use them.
+
+### Any value: `{Effect.field}`
+
+Write the effect `type` and the field name exactly as they appear in your file.
+
+| Placeholder | Shows |
+| --- | --- |
+| `{Attack.damage}` | `damage` of the first `Attack` effect |
+| `{Attack.attack_ratio}` | its coefficient |
+| `{Attack#2.attack_ratio}` | the coefficient of the second `Attack` effect |
+| `{ApAttack.attack_ratio}` | the coefficient of the first `ApAttack` effect |
+| `{Stun.duration}` | stun length in seconds |
+| `{AddBuff.move_speed_mult}` | a stat of the first `AddBuff` |
+| `{AddBuff.duration}` | how long that buff lasts, in seconds |
+| `{RangeEffect.radius}` | the radius of the area |
+
+- Effects are counted from the start of the action, including effects nested in projectiles, areas and `Combine`.
+- Time fields (`duration`, `tick`, `period`, `delay`, ...) are shown in seconds: 60 ticks becomes `1.0`.
+- Distance fields (`range`, `radius`, `width`, ...) are divided by 1000.
+- Values are shown without a minus sign, so write the direction in words: "slowed by {AddBuff.move_speed_mult}%".
+- A name that does not exist stays in the text as written, which makes typos easy to spot.
+
+```json
+"description": "Throws a spear that deals {Attack.damage} + {Attack.attack_ratio}% physical damage and {ApAttack.attack_ratio}% magic damage, stunning for {Stun.duration}s."
+```
+
+### Short names
+
+These read the first matching value of the action.
+
+| Placeholder | Reads |
+| --- | --- |
+| `{Damage}` / `{Coef}` | first `damage` / `attack_ratio` |
+| `{Heal}` / `{HealCoef}` | first `amount` / `ap_ratio` |
+| `{Shield}` | amount of the first `Shield` |
+| `{Slow}` / `{MoveSpeed}` | first `move_speed_mult`, without sign |
+| `{Range}` / `{Radius}` | action `range` / radius of the first area effect |
+| `{Tick}` | first `period`, in seconds |
+| `{DotTime}` / `{DotTick}` | `duration` / `period` of the first `AddCasted` |
+| `{Time}` / `{Duration}` | first buff length, otherwise the first `tick`, otherwise the action's own `duration` |
+
+`{Time}` falls back to the length of the action itself. For a stun, use `{Stun.duration}`.
+
 ## Slots
 
 Use these public slot names consistently:
