@@ -861,11 +861,11 @@ The server can read the authoritative namespace in `on_server_start`. Snapshot a
 
 #### Settings writes and item values (0.8.1)
 
-A write that changes `GameSetting` or `ItemSetting` is sent to connected clients, and replays recorded before the write keep playing with the earlier values.
+A write that changes `GameSetting` or `ItemSetting` is sent to connected clients, and replays recorded before the write keep playing with the earlier values. Writing the value that is already there does nothing. Each write that changes a value stores the earlier values in the save for those replays, so settle on one value instead of changing it back and forth on every load.
 
 Once a career's item settings have been changed, by a server mod or by editing the database during the career, the career keeps the saved values, `next_tier` paths and order of the items it already has. Loading the career does not replace them with newer ones from an item mod or a game update. Items the career does not have yet, from a mod enabled later or from a new game version, are still added and linked from their `previous_tier` items.
 
-An entry that you remove from `mod_items` comes back the next time the career loads. To keep it removed, remove it again on every load, for example in `on_server_start`.
+An entry that you remove from `mod_items` comes back the next time the career loads. If an item should no longer be used, stop registering it in the mod that adds it. Careers that already have the entry keep it, but it is inactive and can no longer be bought.
 
 #### Solo rank match generation (0.8.0, ABI 12)
 
