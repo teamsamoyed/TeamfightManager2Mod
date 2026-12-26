@@ -109,9 +109,9 @@ All of this is regular Rust — traits and safe wrapper types. You never write `
 Large game structures (settings, the match map, team/athlete records) are exposed as **JSON documents** instead of hundreds of individual functions. You read or write any field by its dot-separated path; an empty path means the whole document, and numbers index arrays.
 
 ```rust
-// Server hook: double kill gold for every later match in this save.
-let gold = ctx.setting_get_i64(SettingTargetV1::GameSetting, "kill_gold").unwrap_or(0);
-ctx.setting_set_json(SettingTargetV1::GameSetting, "kill_gold", &(gold * 2).to_string());
+// Server hook: 600 kill gold for every later match in this save. The value is saved with the career, so write the
+// number you want: multiplying the current value in `on_server_start` would multiply it again on every load.
+ctx.setting_set_i64(SettingTargetV1::GameSetting, "kill_gold", 600);
 
 // Map customizer: read both nexus positions, then move the first tower's
 // blue-side x coordinate (positions are [[blue_x, blue_y], [red_x, red_y]]).
