@@ -33,7 +33,7 @@
 
 | Field | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `action_name` | string | `""` | Animation tag and patch type name. Prefer `attack`, `skill`, `skill2`, `ult`. |
+| `action_name` | string | `""` | Action name and animation tag. Prefer `attack`, `skill`, `skill2`, `ult`. |
 | `duration` | integer | `0` | Total action duration in simulation ticks. |
 | `cooltime` | integer | `0` | Cooldown in ticks. |
 | `start_timing` | integer | `0` | Tick inside the action when the effect fires. |
@@ -72,9 +72,68 @@ Write the effect `type` and the field name exactly as they appear in your file.
 - Values are shown without a minus sign, so write the direction in words: "slowed by {AddBuff.move_speed_mult}%".
 - A name that does not exist stays in the text as written, which makes typos easy to spot.
 
+`#2` is a count. It means "the second effect of this type, reading the action from top to bottom", so you do not write it anywhere in the action itself. `{Attack.damage}` and `{Attack#1.damage}` are the same.
+
+#### Example
+
+This skill throws a spear that stuns the enemy it hits and explodes where it stops. It has two `Attack` effects: the hit is the first one, and the explosion is the second.
+
 ```json
-"description": "Throws a spear that deals {Attack.damage} + {Attack.attack_ratio}% physical damage and {ApAttack.attack_ratio}% magic damage, stunning for {Stun.duration}s."
+{
+  "action_name": "skill",
+  "description": "#asset/base/text/champion?description.my_mod_spearman.skill",
+  "duration": 40,
+  "cooltime": 480,
+  "start_timing": 20,
+  "range": 90000,
+  "casting_type": "Direction",
+  "casting_target": "Enemy",
+  "attack_type": "Skill",
+  "effect": {
+    "type": "LinearProjectile",
+    "name": "my_mod_spear",
+    "speed": 5000,
+    "range": 90000,
+    "applied_target": "Enemy",
+    "applied_effects": [
+      { "effect": { "type": "Attack", "damage": 40, "attack_ratio": 80 } },
+      { "effect": { "type": "Stun", "duration": 75 } }
+    ],
+    "end_effects": [
+      {
+        "type": "RangeEffect",
+        "shape": { "Circle": { "radius": 18000 } },
+        "target": "Enemy",
+        "effects": [
+          { "type": "Attack", "damage": 15, "attack_ratio": 25 }
+        ]
+      }
+    ]
+  }
+}
 ```
+
+The text, in the i18n file that you [merge into `asset/base/text/champion`](../asset-overrides-and-i18n.md#i18n-files):
+
+```json
+{
+  "en": {
+    "description": {
+      "my_mod_spearman": {
+        "skill": "Deals {Attack.damage} + {Attack.attack_ratio}% damage and stuns for {Stun.duration}s. The explosion deals {Attack#2.damage} + {Attack#2.attack_ratio}% damage within {RangeEffect.radius}."
+      }
+    }
+  }
+}
+```
+
+What the player reads:
+
+```text
+Deals 40 + 80% damage and stuns for 1.25s. The explosion deals 15 + 25% damage within 18.
+```
+
+The base game's text files use many more names, such as `{TensionSlow}` or `{SummonAttack}`. Most of them belong to one built-in champion and stay as written in yours, so do not copy them. Use `{Effect.field}` and the short names below.
 
 ### Short names
 
